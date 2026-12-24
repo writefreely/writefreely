@@ -102,7 +102,7 @@ func handleViewPad(app *App, w http.ResponseWriter, r *http.Request) error {
 		appData.Post = getRawPost(app, action)
 		appData.Post.Id = action
 		if appData.Post.OwnerID != appData.User.ID {
-			return impart.HTTPError{http.StatusFound, r.URL.Path[:strings.LastIndex(r.URL.Path, "/edit")]}
+			return impart.HTTPError{http.StatusFound, draftPath(app, action)}
 		}
 	}
 
@@ -176,7 +176,7 @@ func handleViewMeta(app *App, w http.ResponseWriter, r *http.Request) error {
 		appData.Post = getRawPost(app, action)
 		appData.Post.Id = action
 		if appData.Post.OwnerID != appData.User.ID {
-			return impart.HTTPError{http.StatusFound, r.URL.Path[:strings.LastIndex(r.URL.Path, "/meta")]}
+			return impart.HTTPError{http.StatusFound, draftPath(app, action)}
 		}
 	}
 	appData.NeedsToken = appData.User == nil || appData.User.ID != appData.Post.OwnerID
@@ -196,4 +196,12 @@ func handleViewMeta(app *App, w http.ResponseWriter, r *http.Request) error {
 		log.Error("Unable to execute template: %v", err)
 	}
 	return nil
+}
+
+// draftPath returns the path for viewing the draft with the given ID.
+func draftPath(app *App, id string) string {
+	if app.cfg.App.SingleUser {
+		return "/d/" + id
+	}
+	return "/" + id
 }

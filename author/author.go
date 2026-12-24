@@ -43,6 +43,7 @@ var reservedUsernames = map[string]bool{
 	"community":        true,
 	"create":           true,
 	"css":              true,
+	"d":                true,
 	"data":             true,
 	"dev":              true,
 	"developers":       true,
