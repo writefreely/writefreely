@@ -40,6 +40,7 @@ import (
 	"github.com/writefreely/writefreely/author"
 	"github.com/writefreely/writefreely/config"
 	"github.com/writefreely/writefreely/key"
+	"github.com/writefreely/writefreely/spam"
 )
 
 const (
@@ -63,6 +64,7 @@ type writestore interface {
 	GetUserByID(int64) (*User, error)
 	GetUserForAuth(string) (*User, error)
 	GetUserForAuthByID(int64) (*User, error)
+	GetUsersByEmail(keys *key.Keychain, cleanEmail string) ([]User, error)
 	GetUserNameFromToken(string) (string, error)
 	GetUserDataFromToken(string) (int64, string, error)
 	GetAPIUser(header string) (*User, error)
@@ -315,6 +317,14 @@ func (db *datastore) CreateCollection(cfg *config.Config, alias, title string, u
 		return nil, impart.HTTPError{http.StatusConflict, "Invalid collection name."}
 	}
 
+	collCount, err := db.GetUserCollectionCount(userID)
+	if err != nil {
+		return nil, err
+	}
+	if !cfg.App.CanCreateBlogs(collCount) {
+		return nil, impart.HTTPError{http.StatusForbidden, "You've reached the maximum number of blogs."}
+	}
+
 	// All good, so create new collection
 	res, err := db.Exec("INSERT INTO collections (alias, title, description, privacy, owner_id, view_count) VALUES (?, ?, ?, ?, ?, ?)", alias, title, "", defaultVisibility(cfg), userID, 0)
 	if err != nil {
@@ -432,6 +442,52 @@ func (db *datastore) GetUserForAuth(username string) (*User, error) {
 	return u, nil
 }
 
+// GetUsersByEmail returns every user whose email address matches the given cleaned address (see spam.CleanEmail).
+// Because emails are stored encrypted with a random nonce, they can't be matched in SQL. This scans and decrypts every
+// stored address, so it's an expensive call. Use it sparingly.
+func (db *datastore) GetUsersByEmail(keys *key.Keychain, cleanEmail string) ([]User, error) {
+	if cleanEmail == "" {
+		return nil, nil
+	}
+
+	rows, err := db.Query("SELECT id, username, email, created, status FROM users WHERE email IS NOT NULL")
+	if err != nil {
+		log.Error("Couldn't SELECT users for email lookup: %v", err)
+		return nil, err
+	}
+	defer rows.Close()
+
+	users := []User{}
+	for rows.Next() {
+		u := User{}
+		e := []byte{}
+		err = rows.Scan(&u.ID, &u.Username, &e, &u.Created, &u.Status)
+		if err != nil {
+			log.Error("Couldn't scan user row for email lookup: %v", err)
+			continue
+		}
+		if len(e) == 0 {
+			continue
+		}
+		email, err := data.Decrypt(keys.EmailKey, e)
+		if err != nil {
+			log.Error("Couldn't decrypt email for user %d: %v", u.ID, err)
+			continue
+		}
+
+		if spam.CleanEmail(string(email)) == cleanEmail {
+			u.clearEmail = string(email)
+			users = append(users, u)
+		}
+	}
+	if err = rows.Err(); err != nil {
+		log.Error("Error iterating users for email lookup: %v", err)
+		return nil, err
+	}
+
+	return users, nil
+}
+
 func (db *datastore) GetUserForAuthByID(userID int64) (*User, error) {
 	u := &User{ID: userID}
 
@@ -455,7 +511,7 @@ func (db *datastore) GetUserNameFromToken(accessToken string) (string, error) {
 
 	var oneTime bool
 	var username string
-	err := db.QueryRow("SELECT username, one_time FROM accesstokens LEFT JOIN users ON user_id = id WHERE token LIKE ? AND (expires IS NULL OR expires > "+db.now()+")", t).Scan(&username, &oneTime)
+	err := db.QueryRow("SELECT username, one_time FROM accesstokens LEFT JOIN users ON user_id = id WHERE token = ? AND (expires IS NULL OR expires > "+db.now()+")", string(t)).Scan(&username, &oneTime)
 	switch {
 	case err == sql.ErrNoRows:
 		return "", ErrBadAccessToken
@@ -480,7 +536,7 @@ func (db *datastore) GetUserDataFromToken(accessToken string) (int64, string, er
 	var userID int64
 	var oneTime bool
 	var username string
-	err := db.QueryRow("SELECT user_id, username, one_time FROM accesstokens LEFT JOIN users ON user_id = id WHERE token LIKE ? AND (expires IS NULL OR expires > "+db.now()+")", t).Scan(&userID, &username, &oneTime)
+	err := db.QueryRow("SELECT user_id, username, one_time FROM accesstokens LEFT JOIN users ON user_id = id WHERE token = ? AND (expires IS NULL OR expires > "+db.now()+")", string(t)).Scan(&userID, &username, &oneTime)
 	switch {
 	case err == sql.ErrNoRows:
 		return 0, "", ErrBadAccessToken
@@ -519,7 +575,7 @@ func (db *datastore) GetUserIDPrivilege(accessToken string) (userID int64, sudo 
 	}
 
 	var oneTime bool
-	err := db.QueryRow("SELECT user_id, sudo, one_time FROM accesstokens WHERE token LIKE ? AND (expires IS NULL OR expires > "+db.now()+")", t).Scan(&userID, &sudo, &oneTime)
+	err := db.QueryRow("SELECT user_id, sudo, one_time FROM accesstokens WHERE token = ? AND (expires IS NULL OR expires > "+db.now()+")", string(t)).Scan(&userID, &sudo, &oneTime)
 	switch {
 	case err == sql.ErrNoRows:
 		return -1, false
@@ -536,7 +592,7 @@ func (db *datastore) GetUserIDPrivilege(accessToken string) (userID int64, sudo 
 }
 
 func (db *datastore) DeleteToken(accessToken []byte) error {
-	res, err := db.Exec("DELETE FROM accesstokens WHERE token LIKE ?", accessToken)
+	res, err := db.Exec("DELETE FROM accesstokens WHERE token = ?", string(accessToken))
 	if err != nil {
 		return err
 	}
@@ -957,9 +1013,12 @@ func (db *datastore) UpdateCollection(app *App, c *SubmittedCollection, alias st
 	var rowsAffected int64
 	var changed bool
 	var res sql.Result
-	err := db.QueryRow("SELECT id FROM collections WHERE alias = ?", alias).Scan(&collID)
-	if err != nil {
+	err := db.QueryRow("SELECT id FROM collections WHERE alias = ? AND owner_id = ?", alias, c.OwnerID).Scan(&collID)
+	if err == sql.ErrNoRows {
+		return ErrUnauthorizedEditPost
+	} else if err != nil {
 		log.Error("Failed selecting from collections: %v. Some things won't work.", err)
+		return err
 	}
 
 	// Update MathJax value
@@ -1025,8 +1084,12 @@ func (db *datastore) UpdateCollection(app *App, c *SubmittedCollection, alias st
 		if *c.Monetization != "" {
 			// Strip away any excess spaces
 			trimmed := strings.TrimSpace(*c.Monetization)
-			// Only update value when it starts with "$", per spec: https://paymentpointers.org
-			if strings.HasPrefix(trimmed, "$") {
+			// Only update value when it starts with "$" or "https" URL, per spec: https://paymentpointers.org
+			if strings.HasPrefix(trimmed, "$") || strings.HasPrefix(trimmed, "https://") {
+				if strings.HasPrefix(trimmed, "https://") {
+					// Standardize to pointer that begins with "$"
+					trimmed = strings.Replace(trimmed, "https://", "$", 1)
+				}
 				c.Monetization = &trimmed
 			} else {
 				// Value appears invalid, so don't update

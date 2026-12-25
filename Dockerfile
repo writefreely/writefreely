@@ -1,5 +1,5 @@
 # Build image
-FROM golang:1.25-alpine3.22 AS build
+FROM golang:1.26-alpine3.23 AS build
 
 LABEL org.opencontainers.image.source="https://github.com/writefreely/writefreely"
 LABEL org.opencontainers.image.description="WriteFreely is a clean, minimalist publishing platform made for writers. Start a blog, share knowledge within your organization, or build a community around the shared act of writing."
@@ -30,7 +30,7 @@ RUN make build \
       /stage
 
 # Final image
-FROM alpine:3.18.4
+FROM alpine:3.24.3
 
 RUN apk -U upgrade \
     && apk add --no-cache openssl ca-certificates
@@ -45,4 +45,4 @@ USER daemon
 ENTRYPOINT ["cmd/writefreely/writefreely"]
 
 HEALTHCHECK --start-period=5s --interval=15s --timeout=5s \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8080/ || exit 1
+    CMD wget --no-verbose --tries=1 -O /dev/null http://localhost:8080/ || exit 1

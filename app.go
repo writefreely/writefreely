@@ -60,7 +60,7 @@ var (
 	debugging bool
 
 	// Software version can be set from git env using -ldflags
-	softwareVer = "0.17.2"
+	softwareVer = "0.17.3"
 
 	// DEPRECATED VARS
 	isSingleUser bool
@@ -390,6 +390,7 @@ func pageForReq(app *App, r *http.Request) page.StaticPage {
 			p.IsAdmin = u != nil && u.IsAdmin()
 			p.CanInvite = canUserInvite(app.cfg, p.IsAdmin)
 			if p.IsAdmin && app.updates != nil {
+				app.updates.CheckIfStale()
 				p.UpdateAvailable = app.updates.AreAvailableNoCheck()
 			}
 		}
