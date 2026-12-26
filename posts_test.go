@@ -11,10 +11,16 @@
 package writefreely
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/guregu/null/zero"
 	"github.com/stretchr/testify/assert"
+	"github.com/writefreely/writefreely/config"
 )
 
 func TestPostSummary(t *testing.T) {
@@ -88,6 +94,52 @@ func TestExtractImageAltText(t *testing.T) {
 	for name, test := range testCases {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, test.expected, extractImageAltText(test.content))
+		})
+	}
+}
+
+func TestNewDraftPostAPIReturnsServedURL(t *testing.T) {
+	cases := []struct {
+		name       string
+		singleUser bool
+	}{
+		{"multi-user", false},
+		{"single-user", true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app, router := newTemplateTestApp(t, func(cfg *config.Config) {
+				cfg.App.SingleUser = tc.singleUser
+			})
+			u, _, _ := createTemplateTestUser(t, app, "draftuser")
+			token, err := app.db.GetAccessToken(u.ID)
+			assert.NoError(t, err)
+
+			req := httptest.NewRequest("POST", "/api/posts", strings.NewReader(`{"body":"hello","title":"Draft"}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Token "+token)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusCreated, rec.Code)
+
+			var resp struct {
+				Data struct {
+					ID  string `json:"id"`
+					URL string `json:"url"`
+				} `json:"data"`
+			}
+			assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+			assert.NotEmpty(t, resp.Data.ID)
+
+			u2, err := url.Parse(resp.Data.URL)
+			assert.NoError(t, err)
+			assert.Equal(t, app.cfg.App.Host, u2.Scheme+"://"+u2.Host)
+			getReq := httptest.NewRequest("GET", u2.Path, nil)
+			getRec := httptest.NewRecorder()
+			router.ServeHTTP(getRec, getReq)
+			assert.Equal(t, http.StatusOK, getRec.Code, "returned url %s should resolve", resp.Data.URL)
+			assert.Contains(t, getRec.Body.String(), "hello")
 		})
 	}
 }

@@ -689,7 +689,12 @@ func newPost(app *App, w http.ResponseWriter, r *http.Request) error {
 
 	newPost.extractData()
 	newPost.OwnerName = username
-	newPost.URL = newPost.CanonicalURL(app.cfg.App.Host)
+	if app.cfg.App.SingleUser && (newPost.Collection == nil || newPost.Collection.Alias == "") {
+		// Single-user instances only serve drafts under the draft prefix
+		newPost.URL = app.cfg.App.Host + draftRoutePrefix(true) + "/" + newPost.ID
+	} else {
+		newPost.URL = newPost.CanonicalURL(app.cfg.App.Host)
+	}
 
 	// Write success now
 	response := impart.WriteSuccess(w, newPost, http.StatusCreated)
