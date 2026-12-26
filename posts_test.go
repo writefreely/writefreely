@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -101,10 +102,9 @@ func TestNewDraftPostAPIReturnsServedURL(t *testing.T) {
 	cases := []struct {
 		name       string
 		singleUser bool
-		prefix     string
 	}{
-		{"multi-user", false, ""},
-		{"single-user", true, "/d"},
+		{"multi-user", false},
+		{"single-user", true},
 	}
 
 	for _, tc := range cases {
@@ -131,7 +131,15 @@ func TestNewDraftPostAPIReturnsServedURL(t *testing.T) {
 			}
 			assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 			assert.NotEmpty(t, resp.Data.ID)
-			assert.Equal(t, app.cfg.App.Host+tc.prefix+"/"+resp.Data.ID, resp.Data.URL)
+
+			u2, err := url.Parse(resp.Data.URL)
+			assert.NoError(t, err)
+			assert.Equal(t, app.cfg.App.Host, u2.Scheme+"://"+u2.Host)
+			getReq := httptest.NewRequest("GET", u2.Path, nil)
+			getRec := httptest.NewRecorder()
+			router.ServeHTTP(getRec, getReq)
+			assert.Equal(t, http.StatusOK, getRec.Code, "returned url %s should resolve", resp.Data.URL)
+			assert.Contains(t, getRec.Body.String(), "hello")
 		})
 	}
 }

@@ -194,9 +194,8 @@ func InitRoutes(apper Apper, r *mux.Router) *mux.Router {
 	write.HandleFunc("/read", handler.Web(viewLocalTimeline, UserLevelReader))
 	RouteRead(handler, UserLevelReader, write.PathPrefix("/read").Subrouter())
 
-	draftEditPrefix := ""
+	draftEditPrefix := draftRoutePrefix(apper.App().cfg.App.SingleUser)
 	if apper.App().cfg.App.SingleUser {
-		draftEditPrefix = "/d"
 		write.HandleFunc("/me/new", handler.Web(handleViewPad, UserLevelUser)).Methods("GET")
 	} else {
 		write.HandleFunc("/new", handler.Web(handleViewPad, UserLevelUser)).Methods("GET")
@@ -249,4 +248,12 @@ func RouteRead(handler *Handler, readPerm UserLevelFunc, r *mux.Router) {
 	r.HandleFunc("/a/{post}", handler.Web(handlePostIDRedirect, readPerm))
 	r.HandleFunc("/{author}", handler.Web(viewLocalTimeline, readPerm))
 	r.HandleFunc("/", handler.Web(viewLocalTimeline, readPerm))
+}
+
+// draftRoutePrefix returns the path prefix under which drafts are served.
+func draftRoutePrefix(singleUser bool) string {
+	if singleUser {
+		return "/d"
+	}
+	return ""
 }

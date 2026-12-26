@@ -689,13 +689,9 @@ func newPost(app *App, w http.ResponseWriter, r *http.Request) error {
 
 	newPost.extractData()
 	newPost.OwnerName = username
-	if newPost.Collection == nil || newPost.Collection.Alias == "" {
-		// Drafts are served at /d/<id> in single-user mode, /<id> otherwise
-		draftPrefix := ""
-		if app.cfg.App.SingleUser {
-			draftPrefix = "/d"
-		}
-		newPost.URL = app.cfg.App.Host + draftPrefix + "/" + newPost.ID
+	if app.cfg.App.SingleUser && (newPost.Collection == nil || newPost.Collection.Alias == "") {
+		// Single-user instances only serve drafts under the draft prefix
+		newPost.URL = app.cfg.App.Host + draftRoutePrefix(true) + "/" + newPost.ID
 	} else {
 		newPost.URL = newPost.CanonicalURL(app.cfg.App.Host)
 	}
