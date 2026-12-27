@@ -619,12 +619,9 @@ func fetchCollectionPosts(app *App, w http.ResponseWriter, r *http.Request) erro
 	isCollOwner := userID == c.OwnerID
 
 	// Get page
-	page := 1
-	if p := r.FormValue("page"); p != "" {
-		pInt, _ := strconv.Atoi(p)
-		if pInt > 0 {
-			page = pInt
-		}
+	page, err := parsePageNum(r.FormValue("page"))
+	if err != nil {
+		return err
 	}
 
 	ps, err := app.db.GetPosts(app.cfg, c, page, isCollOwner, false, false, "")
@@ -862,14 +859,23 @@ func newDisplayCollection(c *Collection, cr *collectionReq, page int) (*DisplayC
 	return coll, nil
 }
 
-// getCollectionPage returns the collection page as an int. If the parsed page value is not
-// greater than 0 then the default value of 1 is returned.
-func getCollectionPage(vars map[string]string) int {
-	if p, _ := strconv.Atoi(vars["page"]); p > 0 {
-		return p
-	}
+// getCollectionPage returns the page number in the given route variables, defaulting to 1.
+func getCollectionPage(vars map[string]string) (int, error) {
+	return parsePageNum(vars["page"])
+}
 
-	return 1
+// parsePageNum parses a requested page number, defaulting to 1 when it's missing or invalid. It
+// returns ErrCollectionPageNotFound when the number is higher than maxPageNum.
+func parsePageNum(s string) (int, error) {
+	// When the number doesn't fit in an int, Atoi returns the maximum int, so it's rejected below
+	p, _ := strconv.Atoi(s)
+	if p > maxPageNum {
+		return 0, ErrCollectionPageNotFound
+	}
+	if p < 1 {
+		return 1, nil
+	}
+	return p, nil
 }
 
 // handleViewCollection displays the requested Collection
@@ -887,7 +893,10 @@ func handleViewCollection(app *App, w http.ResponseWriter, r *http.Request) erro
 		return err
 	}
 
-	page := getCollectionPage(vars)
+	page, err := getCollectionPage(vars)
+	if err != nil {
+		return err
+	}
 
 	c, err := processCollectionPermissions(app, cr, u, w, r)
 	if c == nil || err != nil {
@@ -1055,7 +1064,10 @@ func handleViewCollectionTag(app *App, w http.ResponseWriter, r *http.Request) e
 		return err
 	}
 
-	page := getCollectionPage(vars)
+	page, err := getCollectionPage(vars)
+	if err != nil {
+		return err
+	}
 
 	c, err := processCollectionPermissions(app, cr, u, w, r)
 	if c == nil || err != nil {
@@ -1153,7 +1165,10 @@ func handleViewCollectionLang(app *App, w http.ResponseWriter, r *http.Request) 
 		return err
 	}
 
-	page := getCollectionPage(vars)
+	page, err := getCollectionPage(vars)
+	if err != nil {
+		return err
+	}
 
 	c, err := processCollectionPermissions(app, cr, u, w, r)
 	if c == nil || err != nil {

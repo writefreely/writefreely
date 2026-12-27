@@ -208,6 +208,9 @@ func handleFetchCollectionOutbox(app *App, w http.ResponseWriter, r *http.Reques
 
 	page := r.FormValue("page")
 	p, err := strconv.Atoi(page)
+	if p > maxPageNum {
+		return ErrCollectionPageNotFound
+	}
 	if err != nil || p < 1 {
 		// Return outbox
 		oc := activitystreams.NewOrderedCollection(accountRoot, "outbox", res.TotalPosts)
@@ -219,6 +222,9 @@ func handleFetchCollectionOutbox(app *App, w http.ResponseWriter, r *http.Reques
 	ocp.OrderedItems = []interface{}{}
 
 	posts, err := app.db.GetPosts(app.cfg, c, p, false, true, false, "")
+	if err != nil {
+		return err
+	}
 	for _, pp := range *posts {
 		pp.Collection = res
 		o := pp.ActivityObject(app)
