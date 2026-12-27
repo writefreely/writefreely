@@ -216,8 +216,14 @@ func TestViewOauthInit(t *testing.T) {
 }
 
 func TestViewOauthCallback(t *testing.T) {
-	t.Run("success", func(t *testing.T) {
-		app := &MockOAuthDatastoreProvider{}
+	// callback runs the OAuth callback handler against the given datastore,
+	// for a remote user with the ID "1".
+	callback := func(t *testing.T, db *MockOAuthDatastore) (*httptest.ResponseRecorder, error) {
+		t.Helper()
+
+		app := &MockOAuthDatastoreProvider{
+			DoDB: func() OAuthDatastore { return db },
+		}
 		h := oauthHandler{
 			Config:   app.Config(),
 			DB:       app.DB(),
@@ -256,7 +262,25 @@ func TestViewOauthCallback(t *testing.T) {
 		assert.NoError(t, err)
 		rr := httptest.NewRecorder()
 		err = h.viewOauthCallback(&App{cfg: app.Config(), sessionStore: app.SessionStore()}, rr, req)
+		return rr, err
+	}
+
+	t.Run("success", func(t *testing.T) {
+		// The remote user is already linked to a local one, so they're logged in
+		rr, err := callback(t, &MockOAuthDatastore{
+			DoGetIDForRemoteUser: func(ctx context.Context, remoteUserID, provider, clientID string) (int64, error) {
+				assert.Equal(t, "1", remoteUserID)
+				return 1, nil
+			},
+		})
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusTemporaryRedirect, rr.Code)
+		assert.Equal(t, "/", rr.Header().Get("Location"))
+	})
+
+	t.Run("new user with registration closed", func(t *testing.T) {
+		// Registration is closed by default, so unknown users can't sign up
+		_, err := callback(t, &MockOAuthDatastore{})
+		assert.Equal(t, impart.HTTPError{Status: http.StatusFound, Message: "/login"}, err)
 	})
 }
