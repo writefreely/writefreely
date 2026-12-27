@@ -254,7 +254,7 @@ func handleViewHome(app *App, w http.ResponseWriter, r *http.Request) error {
 		}
 
 		if land := app.cfg.App.LandingPath(); land != "/" {
-			return impart.HTTPError{http.StatusFound, land}
+			return impart.HTTPError{Status: http.StatusFound, Message: land}
 		}
 	}
 
@@ -281,14 +281,14 @@ func handleViewLanding(app *App, w http.ResponseWriter, r *http.Request) error {
 	banner, err := getLandingBanner(app)
 	if err != nil {
 		log.Error("unable to get landing banner: %v", err)
-		return impart.HTTPError{http.StatusInternalServerError, fmt.Sprintf("Could not get banner: %v", err)}
+		return impart.HTTPError{Status: http.StatusInternalServerError, Message: fmt.Sprintf("Could not get banner: %v", err)}
 	}
 	p.Banner = template.HTML(applyMarkdown([]byte(banner.Content), "", app.cfg))
 
 	content, err := getLandingBody(app)
 	if err != nil {
 		log.Error("unable to get landing content: %v", err)
-		return impart.HTTPError{http.StatusInternalServerError, fmt.Sprintf("Could not get content: %v", err)}
+		return impart.HTTPError{Status: http.StatusInternalServerError, Message: fmt.Sprintf("Could not get content: %v", err)}
 	}
 	p.Content = template.HTML(applyMarkdown([]byte(content.Content), "", app.cfg))
 
@@ -1072,7 +1072,7 @@ func CreateUser(apper Apper, username, password string, isAdmin bool) error {
 	}
 
 	if len(password) > maxPassByteLen {
-		return impart.HTTPError{http.StatusInternalServerError, fmt.Sprintf("Password is longer than %d characters", maxPassByteLen)}
+		return impart.HTTPError{Status: http.StatusInternalServerError, Message: fmt.Sprintf("Password is longer than %d characters", maxPassByteLen)}
 	}
 
 	// Hash the password
