@@ -142,7 +142,7 @@ func (h *Handler) User(f userHandlerFunc) http.HandlerFunc {
 					status = http.StatusInternalServerError
 				}
 
-				log.Info(h.app.ReqLog(r, status, time.Since(start)))
+				log.Info("%s", h.app.ReqLog(r, status, time.Since(start)))
 			}()
 
 			u := getUserSession(h.app.App(), r)
@@ -186,12 +186,12 @@ func (h *Handler) Admin(f userHandlerFunc) http.HandlerFunc {
 					status = http.StatusInternalServerError
 				}
 
-				log.Info(h.app.ReqLog(r, status, time.Since(start)))
+				log.Info("%s", h.app.ReqLog(r, status, time.Since(start)))
 			}()
 
 			u := getUserSession(h.app.App(), r)
 			if u == nil || !u.IsAdmin() {
-				err := impart.HTTPError{http.StatusNotFound, ""}
+				err := impart.HTTPError{Status: http.StatusNotFound, Message: ""}
 				status = err.Status
 				return err
 			}
@@ -224,12 +224,12 @@ func (h *Handler) AdminApper(f userApperHandlerFunc) http.HandlerFunc {
 					status = http.StatusInternalServerError
 				}
 
-				log.Info(h.app.ReqLog(r, status, time.Since(start)))
+				log.Info("%s", h.app.ReqLog(r, status, time.Since(start)))
 			}()
 
 			u := getUserSession(h.app.App(), r)
 			if u == nil || !u.IsAdmin() {
-				err := impart.HTTPError{http.StatusNotFound, ""}
+				err := impart.HTTPError{Status: http.StatusNotFound, Message: ""}
 				status = err.Status
 				return err
 			}
@@ -322,11 +322,11 @@ func (h *Handler) UserAll(web bool, f userHandlerFunc, a authFunc) http.HandlerF
 			defer func() {
 				if e := recover(); e != nil {
 					log.Error("%s: %s", e, debug.Stack())
-					impart.WriteError(w, impart.HTTPError{http.StatusInternalServerError, "Something didn't work quite right."})
+					impart.WriteError(w, impart.HTTPError{Status: http.StatusInternalServerError, Message: "Something didn't work quite right."})
 					status = 500
 				}
 
-				log.Info(h.app.ReqLog(r, status, time.Since(start)))
+				log.Info("%s", h.app.ReqLog(r, status, time.Since(start)))
 			}()
 
 			u, err := a(h.app.App(), r)
@@ -370,7 +370,7 @@ func (h *Handler) RedirectOnErr(f handlerFunc, loc string) handlerFunc {
 					return ie
 				}
 			}
-			return impart.HTTPError{http.StatusFound, loc}
+			return impart.HTTPError{Status: http.StatusFound, Message: loc}
 		}
 		return nil
 	}
@@ -380,7 +380,7 @@ func (h *Handler) Page(n string) http.HandlerFunc {
 	return h.Web(func(app *App, w http.ResponseWriter, r *http.Request) error {
 		t, ok := pages[n]
 		if !ok {
-			return impart.HTTPError{http.StatusNotFound, "Page not found."}
+			return impart.HTTPError{Status: http.StatusNotFound, Message: "Page not found."}
 		}
 
 		sp := pageForReq(app, r)
@@ -412,7 +412,7 @@ func (h *Handler) WebErrors(f handlerFunc, ul UserLevelFunc) http.HandlerFunc {
 					status = 500
 				}
 
-				log.Info(h.app.ReqLog(r, status, time.Since(start)))
+				log.Info("%s", h.app.ReqLog(r, status, time.Since(start)))
 			}()
 
 			var session *sessions.Session
@@ -428,7 +428,7 @@ func (h *Handler) WebErrors(f handlerFunc, ul UserLevelFunc) http.HandlerFunc {
 				if ul(h.app.App().cfg) == UserLevelNoneRequiredType && gotUser {
 					to := correctPageFromLoginAttempt(r)
 					log.Info("Handler: Required NO user, but got one. Redirecting to %s", to)
-					err := impart.HTTPError{http.StatusFound, to}
+					err := impart.HTTPError{Status: http.StatusFound, Message: to}
 					status = err.Status
 					return err
 				} else if ul(h.app.App().cfg) == UserLevelUserType && !gotUser {
@@ -447,7 +447,7 @@ func (h *Handler) WebErrors(f handlerFunc, ul UserLevelFunc) http.HandlerFunc {
 				status = httpErr.Status
 				if status < 300 || status > 399 {
 					addSessionFlash(h.app.App(), w, r, httpErr.Message, session)
-					return impart.HTTPError{http.StatusFound, r.Referer()}
+					return impart.HTTPError{Status: http.StatusFound, Message: r.Referer()}
 				}
 			} else {
 				e := fmt.Sprintf("[Web handler] 500: %v", err)
@@ -472,7 +472,7 @@ func (h *Handler) CollectionPostOrStatic(w http.ResponseWriter, r *http.Request)
 		start := time.Now()
 		status := 200
 		defer func() {
-			log.Info(h.app.ReqLog(r, status, time.Since(start)))
+			log.Info("%s", h.app.ReqLog(r, status, time.Since(start)))
 		}()
 
 		// Serve static file
@@ -504,7 +504,7 @@ func (h *Handler) Web(f handlerFunc, ul UserLevelFunc) http.HandlerFunc {
 					status = 500
 				}
 
-				log.Info(h.app.ReqLog(r, status, time.Since(start)))
+				log.Info("%s", h.app.ReqLog(r, status, time.Since(start)))
 			}()
 
 			if ul(h.app.App().cfg) != UserLevelNoneType {
@@ -518,7 +518,7 @@ func (h *Handler) Web(f handlerFunc, ul UserLevelFunc) http.HandlerFunc {
 				if ul(h.app.App().cfg) == UserLevelNoneRequiredType && gotUser {
 					to := correctPageFromLoginAttempt(r)
 					log.Info("Handler: Required NO user, but got one. Redirecting to %s", to)
-					err := impart.HTTPError{http.StatusFound, to}
+					err := impart.HTTPError{Status: http.StatusFound, Message: to}
 					status = err.Status
 					return err
 				} else if ul(h.app.App().cfg) == UserLevelUserType && !gotUser {
@@ -558,11 +558,11 @@ func (h *Handler) All(f handlerFunc) http.HandlerFunc {
 			defer func() {
 				if e := recover(); e != nil {
 					log.Error("%s:\n%s", e, debug.Stack())
-					impart.WriteError(w, impart.HTTPError{http.StatusInternalServerError, "Something didn't work quite right."})
+					impart.WriteError(w, impart.HTTPError{Status: http.StatusInternalServerError, Message: "Something didn't work quite right."})
 					status = 500
 				}
 
-				log.Info(h.app.ReqLog(r, status, time.Since(start)))
+				log.Info("%s", h.app.ReqLog(r, status, time.Since(start)))
 			}()
 
 			// TODO: do any needed authentication
@@ -596,7 +596,7 @@ func (h *Handler) PlainTextAPI(f handlerFunc) http.HandlerFunc {
 					fmt.Fprintf(w, "Something didn't work quite right. The robots have alerted the humans.")
 				}
 
-				log.Info(fmt.Sprintf("\"%s %s\" %d %s \"%s\" \"%s\"", r.Method, r.RequestURI, status, time.Since(start), r.UserAgent(), r.Host))
+				log.Info("\"%s %s\" %d %s \"%s\" \"%s\"", r.Method, r.RequestURI, status, time.Since(start), r.UserAgent(), r.Host)
 			}()
 
 			err := f(h.app.App(), w, r)
@@ -623,11 +623,11 @@ func (h *Handler) OAuth(f handlerFunc) http.HandlerFunc {
 			defer func() {
 				if e := recover(); e != nil {
 					log.Error("%s:\n%s", e, debug.Stack())
-					impart.WriteError(w, impart.HTTPError{http.StatusInternalServerError, "Something didn't work quite right."})
+					impart.WriteError(w, impart.HTTPError{Status: http.StatusInternalServerError, Message: "Something didn't work quite right."})
 					status = 500
 				}
 
-				log.Info(h.app.ReqLog(r, status, time.Since(start)))
+				log.Info("%s", h.app.ReqLog(r, status, time.Since(start)))
 			}()
 
 			err := f(h.app.App(), w, r)
@@ -653,11 +653,11 @@ func (h *Handler) AllReader(f handlerFunc) http.HandlerFunc {
 			defer func() {
 				if e := recover(); e != nil {
 					log.Error("%s:\n%s", e, debug.Stack())
-					impart.WriteError(w, impart.HTTPError{http.StatusInternalServerError, "Something didn't work quite right."})
+					impart.WriteError(w, impart.HTTPError{Status: http.StatusInternalServerError, Message: "Something didn't work quite right."})
 					status = 500
 				}
 
-				log.Info(h.app.ReqLog(r, status, time.Since(start)))
+				log.Info("%s", h.app.ReqLog(r, status, time.Since(start)))
 			}()
 
 			// Allow any origin, as public endpoints are handled in here
@@ -717,7 +717,7 @@ func (h *Handler) Download(f dataHandlerFunc, ul UserLevelFunc) http.HandlerFunc
 					status = 500
 				}
 
-				log.Info(h.app.ReqLog(r, status, time.Since(start)))
+				log.Info("%s", h.app.ReqLog(r, status, time.Since(start)))
 			}()
 
 			data, filename, err := f(h.app.App(), w, r)
@@ -767,7 +767,7 @@ func (h *Handler) Redirect(url string, ul UserLevelFunc) http.HandlerFunc {
 				if ul(h.app.App().cfg) == UserLevelNoneRequiredType && gotUser {
 					to := correctPageFromLoginAttempt(r)
 					log.Info("Handler: Required NO user, but got one. Redirecting to %s", to)
-					err := impart.HTTPError{http.StatusFound, to}
+					err := impart.HTTPError{Status: http.StatusFound, Message: to}
 					status = err.Status
 					return err
 				} else if ul(h.app.App().cfg) == UserLevelUserType && !gotUser {
@@ -780,7 +780,7 @@ func (h *Handler) Redirect(url string, ul UserLevelFunc) http.HandlerFunc {
 
 			status = sendRedirect(w, http.StatusFound, url)
 
-			log.Info(h.app.ReqLog(r, status, time.Since(start)))
+			log.Info("%s", h.app.ReqLog(r, status, time.Since(start)))
 
 			return nil
 		}())
@@ -850,11 +850,9 @@ func (h *Handler) handleHTTPError(w http.ResponseWriter, r *http.Request, err er
 			h.errors.Blank.ExecuteTemplate(w, "base", p)
 			return
 		}
-		impart.WriteError(w, err)
-		return
 	}
 
-	impart.WriteError(w, impart.HTTPError{http.StatusInternalServerError, "This is an unhelpful error message for a miscellaneous internal error."})
+	impart.WriteError(w, impart.HTTPError{Status: http.StatusInternalServerError, Message: "This is an unhelpful error message for a miscellaneous internal error."})
 }
 
 func (h *Handler) handleError(w http.ResponseWriter, r *http.Request, err error) {
@@ -875,7 +873,7 @@ func (h *Handler) handleError(w http.ResponseWriter, r *http.Request, err error)
 	}
 
 	if IsJSON(r) {
-		impart.WriteError(w, impart.HTTPError{http.StatusInternalServerError, "This is an unhelpful error message for a miscellaneous internal error."})
+		impart.WriteError(w, impart.HTTPError{Status: http.StatusInternalServerError, Message: "This is an unhelpful error message for a miscellaneous internal error."})
 		return
 	}
 	h.errors.InternalServerError.ExecuteTemplate(w, "base", pageForReq(h.app.App(), r))
@@ -893,7 +891,7 @@ func (h *Handler) handleTextError(w http.ResponseWriter, r *http.Request, err er
 		}
 
 		w.WriteHeader(err.Status)
-		fmt.Fprintf(w, http.StatusText(err.Status))
+		fmt.Fprint(w, http.StatusText(err.Status))
 		return
 	}
 
@@ -916,7 +914,7 @@ func (h *Handler) handleOAuthError(w http.ResponseWriter, r *http.Request, err e
 		return
 	}
 
-	impart.WriteOAuthError(w, impart.HTTPError{http.StatusInternalServerError, "This is an unhelpful error message for a miscellaneous internal error."})
+	impart.WriteOAuthError(w, impart.HTTPError{Status: http.StatusInternalServerError, Message: "This is an unhelpful error message for a miscellaneous internal error."})
 	return
 }
 
@@ -944,7 +942,7 @@ func (h *Handler) LogHandlerFunc(f http.HandlerFunc) http.HandlerFunc {
 				}
 
 				// TODO: log actual status code returned
-				log.Info(h.app.ReqLog(r, status, time.Since(start)))
+				log.Info("%s", h.app.ReqLog(r, status, time.Since(start)))
 			}()
 
 			if h.app.App().cfg.App.Private {
