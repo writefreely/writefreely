@@ -23,7 +23,7 @@
 
 {{end}}{{.Post.Content}}</textarea>
 
-		<div class="alert success hidden" id="edited-elsewhere">This post has been updated elsewhere since you last published! <a href="#" id="erase-edit">Delete draft and reload</a>.</div>
+		<div class="alert success hidden" id="edited-elsewhere">This post has been updated elsewhere since you last published! <a href="#" id="erase-edit">Delete draft and reload</a>.<a href="#" id="dismiss-edited-elsewhere" class="dismiss" title="Dismiss" aria-label="Dismiss">&times;</a></div>
 
 		<header id="tools">
 			<div id="clip">
@@ -154,8 +154,9 @@
 			updated = new Date(updatedStr);
 		}
 		var ok = H.load($writer, draftDoc, true, updated);
-		if (!ok) {
-			// Show "edited elsewhere" warning
+		if (!ok && $writer.el.value != $writer.el.defaultValue) {
+			// Show "edited elsewhere" warning, unless the local draft matches the published post.
+			// (defaultValue is the post as rendered by the server, including any title, unlike origDoc.)
 			$btnEraseEdit.el.classList.remove('hidden');
 		}
 		var defaultTimeSet = false;
@@ -240,7 +241,10 @@
 						data = JSON.parse(http.responseText);
 						id = data.data.id;
 						nextURL = '{{if .SingleUser}}/d{{end}}/'+id;
-						localStorage.setItem('draft'+id+'-published', new Date().toISOString());
+						// Clear the draft's base timestamp so the next editing session re-seeds it from the server's
+						// updated time. Never store the browser's clock here: comparing it against the server's
+						// clock causes false "updated elsewhere" warnings when the two are out of sync.
+						H.remove('draft'+id+'-published');
 
 						{{ if not .Post.Id }}
 							// Post created
@@ -308,6 +312,10 @@
 				var content = $writer.el.value;
 				publish(content, selectedFont);
 			}
+		});
+		H.getEl('dismiss-edited-elsewhere').on('click', function(e) {
+			e.preventDefault();
+			$btnEraseEdit.el.classList.add('hidden');
 		});
 		H.getEl('erase-edit').on('click', function(e) {
 			e.preventDefault();

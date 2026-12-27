@@ -386,12 +386,31 @@ body#pad .alert {
 	font-size: 1.1em;
 
 	&#edited-elsewhere {
+		padding-right: 2.5em;
+
 		&.hidden {
 			display: none;
 		}
 
 		a {
 			font-weight: bold;
+		}
+
+		a.dismiss {
+			position: absolute;
+			top: 50%;
+			right: 0.75em;
+			transform: translateY(-50%);
+			font-size: 1.4em;
+			line-height: 1;
+			font-weight: normal;
+			color: inherit;
+			text-decoration: none;
+			opacity: 0.6;
+
+			&:hover {
+				opacity: 1;
+			}
 		}
 	}
 }
