@@ -149,11 +149,9 @@ func viewLocalTimeline(app *App, w http.ResponseWriter, r *http.Request) error {
 	}
 
 	vars := mux.Vars(r)
-	var p int
-	page := 1
-	p, _ = strconv.Atoi(vars["page"])
-	if p > 0 {
-		page = p
+	page, err := parsePageNum(vars["page"])
+	if err != nil {
+		return err
 	}
 
 	return showLocalTimeline(app, w, r, page, vars["author"], vars["tag"])

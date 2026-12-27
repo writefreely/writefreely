@@ -14,6 +14,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/csv"
+	"fmt"
 	"strings"
 	"time"
 
@@ -100,19 +101,21 @@ func exportPostsZip(u *User, posts *[]PublicPost) []byte {
 	return b.Bytes()
 }
 
-func compileFullExport(app *App, u *User) *ExportUser {
+// compileFullExport gathers all of a user's data. It returns an error if any of it can't be
+// retrieved, so that we never hand the user an incomplete export.
+func compileFullExport(app *App, u *User) (*ExportUser, error) {
 	exportUser := &ExportUser{
 		User: u,
 	}
 
 	colls, err := app.db.GetCollections(u, app.cfg.App.Host)
 	if err != nil {
-		log.Error("unable to fetch collections: %v", err)
+		return nil, fmt.Errorf("get collections: %w", err)
 	}
 
 	posts, err := app.db.GetAnonymousPosts(u, 0)
 	if err != nil {
-		log.Error("unable to fetch anon posts: %v", err)
+		return nil, fmt.Errorf("get anonymous posts: %w", err)
 	}
 	exportUser.AnonymousPosts = *posts
 
@@ -121,7 +124,7 @@ func compileFullExport(app *App, u *User) *ExportUser {
 		co := &CollectionObj{Collection: c}
 		co.Posts, err = app.db.GetPosts(app.cfg, &c, 0, true, false, true, "")
 		if err != nil {
-			log.Error("unable to get collection posts: %v", err)
+			return nil, fmt.Errorf("get posts for collection %d: %w", c.ID, err)
 		}
 		app.db.GetPostsCount(co, true)
 		// Remove redundant Collection information on each post
@@ -132,5 +135,5 @@ func compileFullExport(app *App, u *User) *ExportUser {
 	}
 	exportUser.Collections = &collObjs
 
-	return exportUser
+	return exportUser, nil
 }

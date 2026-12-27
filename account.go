@@ -688,7 +688,11 @@ func viewExportFull(app *App, w http.ResponseWriter, r *http.Request) ([]byte, s
 	}
 	filename = u.Username + "-" + time.Now().Truncate(time.Second).UTC().Format("200601021504")
 
-	exportUser := compileFullExport(app, u)
+	exportUser, err := compileFullExport(app, u)
+	if err != nil {
+		log.Error("Unable to compile full export: %v", err)
+		return nil, filename, err
+	}
 
 	var data []byte
 	if r.FormValue("pretty") == "1" {
@@ -733,6 +737,9 @@ func viewMyPostsAPI(app *App, u *User, w http.ResponseWriter, r *http.Request) e
 	if isAnonPosts {
 		pageStr := r.FormValue("page")
 		pg, err := strconv.Atoi(pageStr)
+		if pg > maxPageNum {
+			return ErrCollectionPageNotFound
+		}
 		if err != nil {
 			log.Error("Error parsing page parameter '%s': %s", pageStr, err)
 			pg = 1

@@ -52,6 +52,10 @@ const (
 	postsPerPage     = 10
 	postsPerArchPage = 40
 
+	// maxPageNum is the highest page number we accept in a request. It's far beyond any real page,
+	// and keeps page offset calculations from overflowing.
+	maxPageNum = 1000000
+
 	serverSoftware = "WriteFreely"
 	softwareURL    = "https://writefreely.org"
 )
