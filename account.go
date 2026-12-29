@@ -745,26 +745,11 @@ func viewMyPostsAPI(app *App, u *User, w http.ResponseWriter, r *http.Request) e
 		return impart.WriteSuccess(w, p, http.StatusOK)
 	}
 
-	var err error
-	p := GetPostsCache(u.ID)
-	if p == nil {
-		userPostsCache.Lock()
-		if userPostsCache.users[u.ID].ready == nil {
-			userPostsCache.users[u.ID] = postsCacheItem{ready: make(chan struct{})}
-			userPostsCache.Unlock()
-
-			p, err = app.db.GetUserPosts(u)
-			if err != nil {
-				return err
-			}
-
-			CachePosts(u.ID, p)
-		} else {
-			userPostsCache.Unlock()
-
-			<-userPostsCache.users[u.ID].ready
-			p = GetPostsCache(u.ID)
-		}
+	p, err := getCachedUserPosts(u.ID, func() (*[]PublicPost, error) {
+		return app.db.GetUserPosts(u)
+	})
+	if err != nil {
+		return err
 	}
 
 	return impart.WriteSuccess(w, p, http.StatusOK)
