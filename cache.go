@@ -44,13 +44,53 @@ var (
 )
 
 func CachePosts(userID int64, p *[]PublicPost) {
-	close(userPostsCache.users[userID].ready)
-	userPostsCache.Lock()
-	userPostsCache.users[userID] = postsCacheItem{
+	finishUserPosts(userID, postsCacheItem{
 		Expire: time.Now().Add(postsCacheTime),
 		Posts:  p,
+	})
+}
+
+// finishUserPosts stores the given item for the user, and wakes the requests
+// that wait for it.
+func finishUserPosts(userID int64, item postsCacheItem) {
+	userPostsCache.Lock()
+	defer userPostsCache.Unlock()
+
+	if ready := userPostsCache.users[userID].ready; ready != nil {
+		close(ready)
 	}
-	userPostsCache.Unlock()
+	userPostsCache.users[userID] = item
+}
+
+// getCachedUserPosts returns the user's posts from the cache, or loads them. Only
+// one request at a time loads the posts of a user, while others wait for it. If
+// that fails, one of those tries again.
+func getCachedUserPosts(userID int64, load func() (*[]PublicPost, error)) (*[]PublicPost, error) {
+	for {
+		if p := GetPostsCache(userID); p != nil {
+			return p, nil
+		}
+
+		userPostsCache.Lock()
+		ready := userPostsCache.users[userID].ready
+		if ready == nil {
+			userPostsCache.users[userID] = postsCacheItem{ready: make(chan struct{})}
+			userPostsCache.Unlock()
+			break
+		}
+		userPostsCache.Unlock()
+
+		<-ready
+	}
+
+	p, err := load()
+	if err != nil {
+		finishUserPosts(userID, postsCacheItem{})
+		return nil, err
+	}
+
+	CachePosts(userID, p)
+	return p, nil
 }
 
 func GetPostsCache(userID int64) *[]PublicPost {
